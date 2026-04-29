@@ -1,0 +1,116 @@
+local Players = game:GetService("Players")
+local UserInputService = game:GetService("UserInputService")
+local RunService = game:GetService("RunService")
+local Camera = workspace.CurrentCamera
+local LocalPlayer = Players.LocalPlayer
+
+local ESP_KEY = Enum.KeyCode.X
+local LOCK_KEY = Enum.KeyCode.T
+local SMOOTHNESS = 1 -- 1 = Instant Snap
+
+local espActive = false
+local lockActive = false
+local lockedTarget = nil
+
+
+local function getTarget()
+    local mousePos = UserInputService:GetMouseLocation()
+    local bestTarget = nil
+    local minDistance = math.huge
+
+    for _, player in pairs(Players:GetPlayers()) do
+        -- Skip self and teammates
+        if player == LocalPlayer or player.Team == LocalPlayer.Team then continue end
+        
+        local char = player.Character
+        local head = char and char:FindFirstChild("Head")
+        local hum = char and char:FindFirstChild("Humanoid")
+
+        if head and hum and hum.Health > 0 then
+            local vector, onScreen = Camera:WorldToViewportPoint(head.Position)
+            if onScreen then
+                local dist = (Vector2.new(vector.X, vector.Y) - mousePos).Magnitude
+                if dist < minDistance then
+                    minDistance = dist
+                    bestTarget = player
+                end
+            end
+        end
+    end
+    return bestTarget
+end
+
+
+local function updateESP()
+    for _, player in pairs(Players:GetPlayers()) do
+        if player == LocalPlayer then continue end
+        
+        local char = player.Character
+        if char then
+            local hl = char:FindFirstChild("ESPHighlight")
+            
+       
+            local hum = char:FindFirstChild("Humanoid")
+            if not espActive or player.Team == LocalPlayer.Team or (hum and hum.Health <= 0) then
+                if hl then hl:Destroy() end
+                continue
+            end
+
+         
+            if not hl then
+                hl = Instance.new("Highlight")
+                hl.Name = "ESPHighlight"
+                hl.Parent = char
+            end
+            
+            -- Styling
+            hl.FillColor = player.TeamColor.Color
+            hl.OutlineColor = Color3.fromRGB(255, 255, 255)
+            hl.FillTransparency = 0.5
+            hl.DepthMode = Enum.HighlightDepthMode.AlwaysOnTop
+            hl.Enabled = true
+        end
+    end
+end
+
+
+RunService.RenderStepped:Connect(function()
+    updateESP()
+
+    if lockActive and lockedTarget then
+        local char = lockedTarget.Character
+        local head = char and char:FindFirstChild("Head")
+        local hum = char and char:FindFirstChild("Humanoid")
+
+        -- Ensure they are still alive and on the enemy team
+        if head and hum and hum.Health > 0 and lockedTarget.Team ~= LocalPlayer.Team then
+            -- Frame-perfect aim at the Head
+            local targetLook = CFrame.new(Camera.CFrame.Position, head.Position)
+            Camera.CFrame = Camera.CFrame:Lerp(targetLook, SMOOTHNESS)
+        else
+            lockedTarget = nil -- Unlock if target dies or leaves
+        end
+    end
+end)
+
+
+UserInputService.InputBegan:Connect(function(input, processed)
+    if processed then return end
+
+    if input.KeyCode == LOCK_KEY then
+        lockActive = not lockActive
+        if lockActive then
+            lockedTarget = getTarget()
+            -- If no one is near crosshair, don't stay in lock mode
+            if not lockedTarget then lockActive = false end
+        else
+            lockedTarget = nil
+        end
+    end
+
+    if input.KeyCode == ESP_KEY then
+        espActive = not espActive
+    end
+end)
+
+print("HEAD LOCK LOADED | T: Lock Enemies | X: Team ESP | NO ZOOM")
